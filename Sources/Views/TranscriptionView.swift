@@ -336,36 +336,18 @@ struct TranscriptionView: View {
     /// 混成一个的话标签就在撒谎。
     @ViewBuilder
     private var backendIndicator: some View {
-        // 加载模型要**看得见**：以前只有一行「正在准备…」，用户不知道还要等多久，
-        // 也不知道按了开始会不会丢。这里给一条进度条 + 秒数（等宽数字，不跳），
-        // 就绪后「已就绪」只停 2.5 秒就自己收起来（成功提示不该赖着）
-        TimelineView(.periodic(from: .now, by: 0.2)) { context in
-            modelStatus(now: context.date)
-        }
-    }
-
-    @ViewBuilder
-    private func modelStatus(now: Date) -> some View {
-        let runtime = appState.transcription.whisper
+        // 加载模型要**看得见**，但**不能整页复查**：
+        // 2026-11-30 用 TimelineView(.periodic(0.2)) 包住这里，等于把整页转录
+        // 每秒重绘 5 次，主线程 100% 卡死（sample 里全是 TranscriptLine 的
+        // 拷贝/销毁）。现在只在「加载中」这个分支里挂一个自走的小视图，
+        // 它自己 tick、自己停；转写区不参与
         if engine.isRunning, let active = engine.activeBackend {
             StatusMark(kind: .live, text: "本次录制：\(active.label)")
-        } else if runtime.isPreparing {
+        } else if appState.transcription.whisper.isPreparing {
             ModelLoadingRow(
-                elapsed: runtime.preparingStartedAt.map { now.timeIntervalSince($0) } ?? 0,
+                startedAt: appState.transcription.whisper.preparingStartedAt ?? Date(),
                 queued: appState.transcription.statusMessage.contains("就绪后自动开始")
             )
-        } else if let readyAt = runtime.readyAt,
-                  now.timeIntervalSince(readyAt) < 2.5,
-                  case .ready(let seconds) = runtime.state {
-            HStack(spacing: Theme.Spacing.s6) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(Theme.success)
-                Text("模型已就绪 · \(String(format: "%.1f", seconds)) 秒")
-                    .textStyle(Theme.Text.meta)
-                    .foregroundStyle(Theme.textSecondary)
-                    .monospacedDigit()
-            }
-            .transition(.opacity)
         } else {
             legacyBackendIndicator
         }
@@ -399,10 +381,11 @@ struct TranscriptionView: View {
 /// - 进度条是**不确定态**（模型加载不报百分比），用一条缓慢移动的高光表示「在动」
 /// - 不加「取消」：加载几秒就完了，多一个按钮只会多一个误点
 private struct ModelLoadingRow: View {
-    var elapsed: Double
+    var startedAt: Date
     var queued: Bool
 
     @State private var phase: CGFloat = -0.4
+    @State private var elapsed: Double = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s6) {
@@ -439,6 +422,14 @@ private struct ModelLoadingRow: View {
             .onAppear {
                 withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) {
                     phase = 1.0
+                }
+            }
+            .task {
+                // 自己走秒：只在这一行存在时跑，走了就自动取消。
+                // 0.5 秒一次够用——0.2 秒那种频率会让整页重绘（踩过）
+                while !Task.isCancelled {
+                    elapsed = Date().timeIntervalSince(startedAt)
+                    try? await Task.sleep(nanoseconds: 500_000_000)
                 }
             }
 
