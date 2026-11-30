@@ -1154,6 +1154,22 @@ final class TranscriptionEngine {
             var gain: Float = 1
             if let source { gain = preamp.process(source) }
 
+            // 再补一次电平。真实课堂实测（2026-11-25，坐后排）RMS 只有 0.0056
+            // （约 -45 dBFS），固定 ×3 档补完才 0.017——whisper 在这个电平上
+            // 基本在猜，吐「神经人选」这种词。这里按块补到 0.08，最多 ×8；
+            // **存档已经写过了，不受影响**（原始电平要留给重转和 A/B）
+            if let source, let channel = source.floatChannelData?[0] {
+                let frames = Int(source.frameLength)
+                let samples = UnsafeBufferPointer(start: channel, count: frames)
+                let extra = SystemAudioGain.gain(forRMS: SystemAudioGain.rms(of: Array(samples)))
+                if extra > 1 {
+                    for index in 0..<frames {
+                        channel[index] = max(-1, min(1, channel[index] * extra))
+                    }
+                    gain *= extra
+                }
+            }
+
             let converted = source.flatMap { convert($0, using: converter, to: targetFormat) }
 
             // 兜底：源有信号、转换后却是全零，说明又踩到「静音下混」那类坑了。

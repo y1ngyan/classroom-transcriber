@@ -26,6 +26,9 @@ enum RetranscribeRun {
         var allowPartial = false
         /// 只跑第 N 段（1 起数）。nil = 全部有音频的片段
         var onlyPart: Int?
+        /// 后排模式：先做频谱降噪再补电平。静音/近场录音开了会稍微钝化，
+        /// 所以是个显式开关，不默认全开
+        var denoise = false
     }
 
     struct Usage: Error { var message: String }
@@ -49,6 +52,7 @@ enum RetranscribeRun {
         guard let sessionPath = value(after: "--retranscribe") else {
             return .failure(Usage(message: "缺 --retranscribe <会话.json>"))
         }
+        let denoise = arguments.contains("--denoise")
         guard let outDirectory = value(after: "--out") else {
             return .failure(Usage(message: "缺 --out <目录>——这个入口不许写到别处去"))
         }
@@ -71,6 +75,7 @@ enum RetranscribeRun {
             options.onlyPart = n
         }
         options.allowPartial = arguments.contains("--allow-partial")
+        options.denoise = denoise
         return .success(options)
     }
 
@@ -233,8 +238,20 @@ enum RetranscribeRun {
                 let loaded = try WhisperFileTranscription.loadSamples(
                     path: audioURL.path, headSeconds: options.headSeconds
                 )
+                // 后排模式：先降噪再补电平。**顺序不能反**——先放大再降噪，
+                // 噪声底估计会跟着被放大，压不干净
+                var audio = loaded.samples
+                if options.denoise {
+                    let denoised = SpectralDenoiser()?.process(audio) ?? audio
+                    let rms = SystemAudioGain.rms(of: denoised)
+                    let gain = min(16, 0.08 / max(rms, 1e-6))
+                    audio = gain > 1 ? denoised.map { max(-1, min(1, $0 * gain)) } : denoised
+                    emit(String(format: "    ▸ 后排模式：降噪%@ · RMS %.4f → %.4f",
+                                gain > 1 ? String(format: " + 补 ×%.1f", gain) : "（电平已够，不补）",
+                                rms, SystemAudioGain.rms(of: audio)))
+                }
                 let result = try WhisperFileTranscription.run(
-                    samples: loaded.samples, engine: whisper,
+                    samples: audio, engine: whisper,
                     initialPrompt: glossaryPrompt.text
                 ) { facts in
                     // 进度：每窗一行。**和界面用的是同一份回调**（每窗的

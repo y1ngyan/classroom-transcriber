@@ -1995,6 +1995,50 @@ struct ClassroomTranscriberApp: App {
             exitReleasingGgml(result.failed == 0 ? 0 : 1)
         }
 
+        // 降噪探针：--denoise-file <输入音频> <输出.wav>
+        // 用真实后排录音验「频谱降噪 + 高增益」能不能把复读机救回来
+        if let index = CommandLine.arguments.firstIndex(of: "--denoise-file"),
+           index + 2 < CommandLine.arguments.count {
+            let input = CommandLine.arguments[index + 1]
+            let output = CommandLine.arguments[index + 2]
+            guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: input)) else {
+                print("❌ 打不开 \(input)")
+                exitReleasingGgml(2)
+            }
+            let sourceFormat = file.processingFormat
+            let frames = AVAudioFrameCount(file.length)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: sourceFormat, frameCapacity: frames),
+                  (try? file.read(into: buffer)) != nil,
+                  let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000,
+                                             channels: 1, interleaved: false),
+                  let converter = AVAudioConverter(from: sourceFormat, to: target) else {
+                print("❌ 读不出音频")
+                exitReleasingGgml(2)
+            }
+            let capacity = AVAudioFrameCount(Double(frames) * 16_000 / sourceFormat.sampleRate) + 1024
+            guard let mono = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else {
+                print("❌ 建不出缓冲"); exitReleasingGgml(2)
+            }
+            var supplied = false
+            var error: NSError?
+            converter.convert(to: mono, error: &error) { _, status in
+                if supplied { status.pointee = .noDataNow; return nil }
+                supplied = true; status.pointee = .haveData
+                return buffer
+            }
+            guard error == nil, let channel = mono.floatChannelData?[0] else {
+                print("❌ 重采样失败"); exitReleasingGgml(2)
+            }
+            let samples = Array(UnsafeBufferPointer(start: channel, count: Int(mono.frameLength)))
+            let denoiser = SpectralDenoiser()
+            let cleaned = denoiser?.process(samples) ?? samples
+            writeProbeWav(cleaned, to: output)
+            let before = SystemAudioGain.rms(of: samples)
+            let after = SystemAudioGain.rms(of: cleaned)
+            print(String(format: "降噪完成 · RMS %.4f → %.4f · %d 采样", before, after, cleaned.count))
+            exitReleasingGgml(0)
+        }
+
         // 系统声音采集探针：--system-audio-probe <秒数>
         // 打「收到多少帧 / 峰值多大」，用来回答「网课的声音到底进没进来」。
         //
