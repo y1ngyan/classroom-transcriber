@@ -300,6 +300,43 @@ struct SettingsView: View {
                         + "准确率和覆盖率都会更高。一节课可能跑十几分钟，可以关"
                 )
 
+                // iPhone 当麦克风：后排最省钱的解法（实测比内置麦高 10–20 dB），
+                // 而系统层面「怎么设」这一步用户不知道去哪找，所以直接写在设置页
+                VStack(alignment: .leading, spacing: Theme.Spacing.s6) {
+                    HStack(spacing: Theme.Spacing.s6) {
+                        Image(systemName: "iphone")
+                            .foregroundStyle(Theme.accent)
+                        Text("把 iPhone 当麦克风（坐后排时最有效）")
+                            .textStyle(Theme.Text.body)
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+                    Text("手机麦克风比笔记本内置麦灵敏得多，放在桌上或前排，实测能补 10–20 dB。步骤：")
+                        .textStyle(Theme.Text.meta)
+                        .foregroundStyle(Theme.textTertiary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("① 解锁 iPhone，放在 Mac 旁边（同一 Apple 账户、Wi-Fi 与蓝牙都开着）")
+                        Text("② 系统设置 → 声音 → 输入，选「iPhone 麦克风」")
+                        Text("③ 回到本页点「保存」，再开始录制（换设备后要重新起录才认）")
+                    }
+                    .textStyle(Theme.Text.meta)
+                    .foregroundStyle(Theme.textSecondary)
+
+                    Button {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        Text("打开「声音」设置")
+                            .textStyle(Theme.Text.meta)
+                            .foregroundStyle(Theme.accent)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.vertical, 4)
+
+                Separator()
+
                 // 后排模式：坐后排、用小笔记本内置麦时，人声被环境噪声压着，
                 // whisper 会退化成复读机。降噪把人声捞出来再识别
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.md) {
