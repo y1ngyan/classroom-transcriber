@@ -876,13 +876,17 @@ final class TranscriptionEngine {
         let preamp = AudioPreamp(mode: micGain)
         preamp.reset()
 
+        // 后排模式：auto 时只在电平低时降噪，on 时一直降噪，off 时连对象都不建
+        let backRow = AppConfig.backRowMode
         let tap = MicTap(
             sourceFormat: monoFormat,
             converter: converter,
             targetFormat: targetFormat,
             output: output,
             recorder: recorder,
-            preamp: preamp
+            preamp: preamp,
+            denoiser: backRow == "off" ? nil : SpectralDenoiser(),
+            denoiseOnlyWhenQuiet: backRow != "on"
         ) { [weak self] level in
             // 电平表（仅 UI 用）：从音频线程跳回主 actor
             Task { @MainActor in self?.audioLevel = level }
@@ -1049,6 +1053,11 @@ final class TranscriptionEngine {
         /// 软件增益（AGC / 固定倍数）。只作用在送进识别器的那一份上
         private let preamp: AudioPreamp
 
+        /// 后排模式降噪。nil = 关。只作用在送进识别器的那一份，**存档永远是原声**
+        private let denoiser: SpectralDenoiser?
+        /// true = 只在电平偏低时才降噪（auto）；false = 一直降噪（on）
+        private let denoiseOnlyWhenQuiet: Bool
+
         /// 存档的低频清理截止频率。成年男声基频最低到 85Hz，再往上切会削元音，
         /// 所以卡在 80——理由写在 `HighPassFilter` 的文档里。
         private static let highPassCutoffHz = 80.0
@@ -1080,6 +1089,8 @@ final class TranscriptionEngine {
             output: Output,
             recorder: WAVRecorder?,
             preamp: AudioPreamp,
+            denoiser: SpectralDenoiser?,
+            denoiseOnlyWhenQuiet: Bool,
             onLevel: @escaping @Sendable (Float) -> Void
         ) {
             self.sourceFormat = sourceFormat
@@ -1088,6 +1099,8 @@ final class TranscriptionEngine {
             self.output = output
             self.recorder = recorder
             self.preamp = preamp
+            self.denoiser = denoiser
+            self.denoiseOnlyWhenQuiet = denoiseOnlyWhenQuiet
             let filter = HighPassFilter(
                 sampleRate: sourceFormat.sampleRate,
                 cutoff: Self.highPassCutoffHz
@@ -1149,6 +1162,19 @@ final class TranscriptionEngine {
             // 存档走抽好声道的单声道源，不走 converted：converted 是
             // analyzer 要的格式（可能 16kHz），存下来音质白丢一截
             if let source { recorder?.append(source) }
+
+            // 后排模式：降噪只改送进识别器的那一份（存档已经写过了，是原声）
+            if let source, let denoiser, let channel = source.floatChannelData?[0] {
+                let frames = Int(source.frameLength)
+                let input = UnsafeBufferPointer(start: channel, count: frames)
+                let level = SystemAudioGain.rms(of: Array(input))
+                if !denoiseOnlyWhenQuiet || level < SystemAudioGain.lowLevelThreshold {
+                    let cleaned = denoiser.processFrame(Array(input))
+                    if cleaned.count == frames {
+                        for index in 0..<frames { channel[index] = cleaned[index] }
+                    }
+                }
+            }
 
             // 增益只影响送进识别器的那一份（原地改 source，上面已经存过档了）
             var gain: Float = 1

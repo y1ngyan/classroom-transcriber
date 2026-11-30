@@ -66,6 +66,29 @@ final class SpectralDenoiser {
         imag.deallocate()
     }
 
+    /// 流式用：上一块留下的上下文（n - hop 个样本），保证块与块之间不断裂
+    private var context: [Float] = []
+
+    /// 处理一块**长度是 hop 整数倍**的音频，输出等长样本。
+    ///
+    /// 为什么要这个方法：实时链路每次回调给 4096 帧（256ms），直接调
+    /// `process` 会把每块尾巴不足一帧的样本丢掉——一秒丢 12 次，累计就是
+    /// 「声音越来越短、时间戳全错」。这里把上一块的尾部当上下文接上，
+    /// 输入 4096 + 上下文 256 = 4352，正好是 16 帧、输出 4096，长度对齐
+    func processFrame(_ samples: [Float]) -> [Float] {
+        let need = n - hop
+        let input = context + samples
+        guard input.count >= n else {
+            context = input
+            return []
+        }
+        let frames = (input.count - n) / hop + 1
+        let usable = (frames - 1) * hop + n
+        let out = process(Array(input.prefix(usable)))
+        context = Array(input[(usable - need)..<usable])
+        return out
+    }
+
     /// 处理一整段 16kHz 单声道样本，返回接近同长度的结果
     func process(_ samples: [Float]) -> [Float] {
         guard samples.count >= n else { return samples }

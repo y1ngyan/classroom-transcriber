@@ -293,6 +293,29 @@ struct SettingsView: View {
 
                 Separator()
 
+                // 后排模式：坐后排、用小笔记本内置麦时，人声被环境噪声压着，
+                // whisper 会退化成复读机。降噪把人声捞出来再识别
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.md) {
+                    Text("后排模式")
+                        .textStyle(Theme.Text.body)
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer()
+                    Picker("", selection: $store.backRowMode) {
+                        Text("自动（电平低时才降噪）").tag("auto")
+                        Text("一直降噪").tag("on")
+                        Text("关").tag("off")
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 220, alignment: .trailing)
+                }
+                Text("坐后排、离讲台远时用。降噪只影响识别，存档仍是原声；"
+                     + "「自动」在麦克风电平低于 -34 dBFS 时才启用")
+                    .textStyle(Theme.Text.meta)
+                    .foregroundStyle(Theme.textTertiary)
+
+                Separator()
+
                 // 强效去幻听：外部声音里冒出来的括号字幕、片尾谢幕词一律屏蔽
                 ToggleRow(
                     label: "强效去幻听",

@@ -44,6 +44,9 @@ final class SettingsStore {
     /// 强效去幻听（录外部声音时默认开）
     var strictHallucination: Bool = false
 
+    /// 后排模式：auto / on / off
+    var backRowMode: String = "auto"
+
     var backend: TranscriptionBackend = .apple
 
     /// 段落定稿后是否自动联网核查。默认关闭：核查要联网、要花检索和 LLM
@@ -178,6 +181,7 @@ final class SettingsStore {
         config.audioSource = audioSource
         config.subtitleOverlay = subtitleOverlay
         config.strictHallucinationFilter = strictHallucination
+        config.backRowMode = backRowMode
         config.glossaryPrompt = glossaryPrompt
         config.speechGate = skipSilentWindows
 
@@ -209,6 +213,7 @@ final class SettingsStore {
             || subtitleOverlay != (config.subtitleOverlay ?? false)
             || strictHallucination != (config.strictHallucinationFilter
                                        ?? (config.audioSource == "system"))
+            || backRowMode != (["off", "on"].contains(config.backRowMode ?? "") ? config.backRowMode! : "auto")
             || glossaryPrompt != AppConfig.glossaryPromptEnabled(
                 fileValue: config.glossaryPrompt, envValue: nil)
             || skipSilentWindows != AppConfig.speechGateEnabled(
