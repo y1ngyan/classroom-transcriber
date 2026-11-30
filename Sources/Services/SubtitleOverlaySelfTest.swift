@@ -25,8 +25,10 @@ enum SubtitleOverlaySelfTest {
         c.check(three.lines.count == SubtitleOverlayLogic.maxLines, "最多两行（新的在后）", three.lines.joined(separator: "/"))
         c.check(three.lines.last == "三", "保留最新那句")
 
-        let idle = SubtitleOverlayLogic.snapshot(recent: ["一", "二"], secondsSinceUpdate: 7)
-        c.check(idle.collapsed, "停顿 7 秒 → 收起")
+        let idle = SubtitleOverlayLogic.snapshot(
+            recent: ["一", "二"], secondsSinceUpdate: SubtitleOverlayLogic.idleSeconds + 1
+        )
+        c.check(idle.collapsed, "超过静止阈值 → 收起")
 
         let edge = SubtitleOverlayLogic.snapshot(recent: ["一"], secondsSinceUpdate: SubtitleOverlayLogic.idleSeconds)
         c.check(edge.collapsed, "正好到静止阈值 → 收起（边界算收起）")

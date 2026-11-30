@@ -14,8 +14,11 @@ enum SubtitleOverlayLogic {
     /// 一行最多多少字；超了从**头部**截（课堂里重点是句尾的结论）
     static let maxCharactersPerLine = 46
 
-    /// 静止多久算「没人在说话」，收起成小胶囊
-    static let idleSeconds: Double = 6
+    /// 静止多久算「没人在说话」，收起成小胶囊。
+    ///
+    /// **15 秒不是拍的**：实时链路的更新节奏是「步长 7 秒 + 解码 6 秒」≈ 13 秒
+    /// 一次。原来设 6 秒，两次更新之间岛会先收起再展开，看起来一直闪
+    static let idleSeconds: Double = 15
 
     struct Snapshot: Equatable {
         /// 要显示的行（新的在后）

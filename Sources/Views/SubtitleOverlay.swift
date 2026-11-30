@@ -75,6 +75,16 @@ final class SubtitleOverlayController {
     }
 
     /// 收一句新文本。空串会被忽略（静音窗不产生段，不该把字幕刷空）
+    /// 草稿：替换掉岛上最后一行（不追加）。
+    /// 追加会让草稿越堆越多——同一句被三个窗口各说一遍，用户看到的是抖动
+    func pushDraft(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        model.replaceLatest(with: trimmed)
+        refresh()
+        scheduleIdleCheck()
+    }
+
     func push(_ text: String) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         model.append(text)
@@ -215,6 +225,13 @@ final class SubtitleOverlayModel {
     func append(_ text: String) {
         lines.append(text)
         if lines.count > 6 { lines.removeFirst(lines.count - 6) }
+        lastUpdate = Date()
+        lastCompletion = Date()
+    }
+
+    /// 用草稿替换最后一行（没有就追加）
+    func replaceLatest(with text: String) {
+        if lines.isEmpty { lines = [text] } else { lines[lines.count - 1] = text }
         lastUpdate = Date()
         lastCompletion = Date()
     }

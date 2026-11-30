@@ -222,6 +222,10 @@ final class TranscriptionEngine {
     /// 新句定稿的回调（悬浮字幕用）。引擎不认识界面，只往外抛文本。
     /// 与既有的 `onFinalSegment`（抛整段对象）分开：那个给业务层，这个只给显示层
     var onSubtitleSegment: ((String) -> Void)?
+
+    /// 每轮解码后推一次**草稿**（最新那句，可能还会被下一窗修正）。
+    /// 岛要的是「实时感」：只喂定稿的话，每 7 秒才动一下，用户会觉得卡住
+    var onSubtitleDraft: ((String) -> Void)?
     private var continuation: AsyncStream<AnalyzerInput>.Continuation?
     private var resultTasks: [Task<Void, Never>] = []
     private var segmentIndex: [SegmentKey: Int] = [:]
@@ -732,6 +736,13 @@ final class TranscriptionEngine {
         let freshlyFinal = segments.filter { $0.isFinal && wasFinal[$0.id] != true }
         for segment in freshlyFinal {
             onSubtitleSegment?(segment.text)
+        }
+
+        // 草稿：取时间上最靠后的那一段（不管定没定稿）。它是「刚刚说的话」，
+        // 下一窗会修正它——岛上标成草稿样式，用户不会误当最终结果
+        if let latest = segments.max(by: { $0.startTimeMillis < $1.startTimeMillis }),
+           !latest.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            onSubtitleDraft?(latest.text)
         }
 
         for index in segments.indices

@@ -107,6 +107,14 @@ final class AppState {
                 SubtitleOverlayController.shared.push(text)
             }
         }
+        // 草稿：每轮解码后立刻把最新一句顶上去，岛才像「实时字幕」而不是
+        // 每 7 秒跳一次。它是未定稿文本，可能被下一窗修正
+        transcription.onSubtitleDraft = { [weak self] text in
+            guard let self else { return }
+            if self.showsSubtitleOverlay {
+                SubtitleOverlayController.shared.pushDraft(text)
+            }
+        }
 
 
         AppConfig.writeTemplateIfMissing()
