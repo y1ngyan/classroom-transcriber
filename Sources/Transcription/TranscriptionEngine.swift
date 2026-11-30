@@ -226,6 +226,9 @@ final class TranscriptionEngine {
     /// 每轮解码后推一次**草稿**（最新那句，可能还会被下一窗修正）。
     /// 岛要的是「实时感」：只喂定稿的话，每 7 秒才动一下，用户会觉得卡住
     var onSubtitleDraft: ((String) -> Void)?
+
+    /// 停止录制时回调（字幕档要跟着停，否则会一直占着麦克风）
+    var onStopped: (() -> Void)?
     private var continuation: AsyncStream<AnalyzerInput>.Continuation?
     private var resultTasks: [Task<Void, Never>] = []
     private var segmentIndex: [SegmentKey: Int] = [:]
@@ -1964,6 +1967,8 @@ final class TranscriptionEngine {
 
         isRunning = false
         audioLevel = 0
+        // 字幕档那条链路要跟着停：它自己开着 AVAudioEngine，不停会一直占麦克风
+        onStopped?()
         if !statusMessage.hasPrefix("❌") {
             statusMessage = "正在收尾…"
         }

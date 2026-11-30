@@ -50,6 +50,9 @@ final class SettingsStore {
     /// 停录后自动重转
     var autoRetranscribe: Bool = true
 
+    /// 字幕档（悬浮字幕走系统识别，低延迟）
+    var liveCaptionMode: Bool = false
+
     var backend: TranscriptionBackend = .apple
 
     /// 段落定稿后是否自动联网核查。默认关闭：核查要联网、要花检索和 LLM
@@ -186,6 +189,7 @@ final class SettingsStore {
         config.strictHallucinationFilter = strictHallucination
         config.backRowMode = backRowMode
         config.autoRetranscribe = autoRetranscribe
+        config.liveCaptionMode = liveCaptionMode
         config.glossaryPrompt = glossaryPrompt
         config.speechGate = skipSilentWindows
 

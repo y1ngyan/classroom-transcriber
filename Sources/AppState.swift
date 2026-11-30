@@ -8,6 +8,8 @@ import Observation
 @Observable
 final class AppState {
     let transcription: TranscriptionEngine
+    /// 字幕档引擎（Apple 流式识别，只喂悬浮字幕，不写正文）
+    let caption = LiveCaptionEngine()
     let factCheck: FactCheckStore
     let notes = NotesStore()
     /// 课后学习笔记（6a）。和 `notes` 是两回事：那个是转录页那份
@@ -107,6 +109,15 @@ final class AppState {
                 SubtitleOverlayController.shared.push(text)
             }
         }
+        // 字幕档：独立一条 Apple 流式识别，只喂岛，不写正文
+        caption.onPartial = { text in
+            guard AppConfig.liveCaptionMode, SubtitleOverlayController.shared.isVisible else { return }
+            SubtitleOverlayController.shared.pushDraft(text)
+        }
+        transcription.onStopped = { [weak self] in
+            self?.caption.stop()
+        }
+
         // 草稿：每轮解码后立刻把最新一句顶上去，岛才像「实时字幕」而不是
         // 每 7 秒跳一次。它是未定稿文本，可能被下一窗修正
         transcription.onSubtitleDraft = { [weak self] text in
@@ -286,6 +297,10 @@ final class AppState {
         }
         await transcription.requestPermissions()
         await transcription.start()
+        // 字幕档：主链路起好之后再起字幕链路（它在起录那一刻才认设备）
+        if AppConfig.liveCaptionMode, showsSubtitleOverlay {
+            caption.start(locale: LanguagePreference.appleLocales(AppConfig.transcriptionLanguage).first ?? "zh-CN")
+        }
     }
 
     /// 核查卡片悬停预览用：取该段前后各一段原文。

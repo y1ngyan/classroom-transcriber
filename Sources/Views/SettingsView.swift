@@ -294,6 +294,14 @@ struct SettingsView: View {
                 Separator()
 
                 ToggleRow(
+                    label: "字幕档（低延迟）",
+                    isOn: $store.liveCaptionMode,
+                    description: "悬浮字幕改用系统识别，逐词出字（约 1 秒）；"
+                        + "正文仍由 whisper 产出，两者互不覆盖。代价是多一路 CPU，"
+                        + "且字幕偶尔比正文差"
+                )
+
+                ToggleRow(
                     label: "停录后自动重转",
                     isOn: $store.autoRetranscribe,
                     description: "实时那条路只当预览：停录后用大模型把整段重跑一遍，"

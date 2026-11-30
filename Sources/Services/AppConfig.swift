@@ -38,6 +38,8 @@ enum AppConfig {
         var autoFactCheck: Bool?
         /// 实时转录的后端（apple / whisper）。**缺省 apple**，见 `TranscriptionBackend`
         var transcriptionBackend: String?
+        /// 字幕档：悬浮字幕走 Apple 流式识别（低延迟），正文仍由 whisper 产出
+        var liveCaptionMode: Bool?
         /// 停录后自动重转（用大模型把整段重跑一遍）。缺省开——实时那条路
         /// 只在预览，课后重转才是交付质量；关掉可以省电
         var autoRetranscribe: Bool?
@@ -190,6 +192,9 @@ enum AppConfig {
     }
 
     static var usesSystemAudio: Bool { audioSource == "system" }
+
+    /// 字幕档是否开启
+    static var liveCaptionMode: Bool { store.current.liveCaptionMode ?? false }
 
     /// 停录后是否自动重转
     static var autoRetranscribe: Bool { store.current.autoRetranscribe ?? true }
