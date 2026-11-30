@@ -338,6 +338,11 @@ enum WhisperHallucination {
         let normalized = normalize(trimmed)
         guard !normalized.isEmpty else { return .keep }
 
+        // ⓪′ 整段同一个字重复（解码循环）
+        if isDegenerateLoop(trimmed) {
+            return .dropSubtitleTemplate("同字重复 ×≥6")
+        }
+
         // ①a 署名模板 —— **只有剩余正文也命中模板、或者是空的，才丢**。
         // 剩下的正文若不在模板里（如「我还没说完」），说明署名是幻觉、正文是
         // 老师的话，那就**不能整段丢**，落到下面接着判（2026-09-24 裁决 B）
@@ -608,6 +613,29 @@ enum WhisperHallucination {
     }
 
 
+    /// 整段是同一个字/词反复（「吼、吼、吼、吼、吼」之类）。
+    ///
+    /// 出处：2026-11-30 那次录音，麦克风电平只有 0.0027（-51 dBFS），
+    /// whisper 在近乎静音的输入上退化成一整页「吼、吼、吼」。这不是「说错字」，
+    /// 是解码循环——留着它会把整篇转录淹没，且用户会以为是识别能力问题
+    static func isDegenerateLoop(_ text: String) -> Bool {
+        let normalized = normalize(text)
+        guard normalized.count >= 6 else { return false }
+        // 逐个「单元长度」检查：1 字、2 字、3 字、4 字
+        for unitLength in 1...4 where normalized.count >= unitLength * 6 {
+            let unit = String(normalized.prefix(unitLength))
+            var repeats = 0
+            var index = normalized.startIndex
+            while let end = normalized.index(index, offsetBy: unitLength, limitedBy: normalized.endIndex),
+                  String(normalized[index..<end]) == unit {
+                repeats += 1
+                index = end
+            }
+            if repeats >= 6 && index == normalized.endIndex { return true }
+        }
+        return false
+    }
+
     /// 这句话**本身就可疑**吗（重复判据的前置条件）。
     ///
     /// 为什么要这个前置条件：重复本身不是幻觉的特征——老师反复强调的重点
@@ -779,6 +807,13 @@ enum WhisperHallucination {
                   shouldDrop: false, note: "影视词汇出现在**正文**里（不是括号标注）"),
             .init(text: "（我喜欢听音乐）", noSpeech: 0.0, level: quiet, floor: floor,
                   shouldDrop: false, note: "括号里有人称代词 → 是说话人，留下"),
+            // ── 必须丢：解码循环（2026-11-30 录音，-51 dBFS 静音输入）──
+            .init(text: "吼、吼、吼、吼、吼、吼、吼", noSpeech: 0.0, level: quiet, floor: floor,
+                  shouldDrop: true, note: "整段同字重复 ≥6 次"),
+            .init(text: "等等等等等等等等等等", noSpeech: 0.0, level: quiet, floor: floor,
+                  shouldDrop: true, note: "同上"),
+            .init(text: "这个我们需要反复反复地练", noSpeech: 0.0, level: quiet, floor: floor,
+                  shouldDrop: false, note: "重复的是词不是整段循环（不足 6 次、且中间夹了别的字）"),
             // ── 必须留：老师真会说的话 ──
             .init(text: "同学们下次见", noSpeech: 0.10, level: loud, floor: floor,
                   shouldDrop: false, note: "「下次见」刻意不收进词表"),
