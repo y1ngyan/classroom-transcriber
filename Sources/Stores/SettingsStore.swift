@@ -47,6 +47,9 @@ final class SettingsStore {
     /// 后排模式：auto / on / off
     var backRowMode: String = "auto"
 
+    /// 停录后自动重转
+    var autoRetranscribe: Bool = true
+
     var backend: TranscriptionBackend = .apple
 
     /// 段落定稿后是否自动联网核查。默认关闭：核查要联网、要花检索和 LLM
@@ -182,6 +185,7 @@ final class SettingsStore {
         config.subtitleOverlay = subtitleOverlay
         config.strictHallucinationFilter = strictHallucination
         config.backRowMode = backRowMode
+        config.autoRetranscribe = autoRetranscribe
         config.glossaryPrompt = glossaryPrompt
         config.speechGate = skipSilentWindows
 

@@ -633,6 +633,10 @@ final class RecordingsStore {
     }
 
     private func performRetranscribe(sessionID: UUID, engine: RetranscribeEngine) async {
+        // 关掉 temperature 回退链：实测有窗口被拖到 98–136 秒（一条 5 分钟
+        // 录音跑不完）。默认值在结束时恢复
+        WhisperEngine.liveTemperatureIncrement = 0
+        defer { WhisperEngine.liveTemperatureIncrement = nil }
         guard var session = session(id: sessionID) else {
             statusMessage = "❌ 找不到要重转的会话"
             return

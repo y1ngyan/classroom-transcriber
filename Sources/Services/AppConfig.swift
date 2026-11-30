@@ -38,6 +38,9 @@ enum AppConfig {
         var autoFactCheck: Bool?
         /// 实时转录的后端（apple / whisper）。**缺省 apple**，见 `TranscriptionBackend`
         var transcriptionBackend: String?
+        /// 停录后自动重转（用大模型把整段重跑一遍）。缺省开——实时那条路
+        /// 只在预览，课后重转才是交付质量；关掉可以省电
+        var autoRetranscribe: Bool?
         /// 后排模式（频谱降噪）：auto / on / off。缺省 auto——
         /// 只在麦克风电平明显偏低（RMS < 0.02）时启用，正常近场不降噪
         var backRowMode: String?
@@ -187,6 +190,9 @@ enum AppConfig {
     }
 
     static var usesSystemAudio: Bool { audioSource == "system" }
+
+    /// 停录后是否自动重转
+    static var autoRetranscribe: Bool { store.current.autoRetranscribe ?? true }
 
     /// 后排模式：off / auto / on。**只在麦克风链路有意义**（系统声音本来就干净）
     static var backRowMode: String {

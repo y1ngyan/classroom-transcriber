@@ -293,6 +293,13 @@ struct SettingsView: View {
 
                 Separator()
 
+                ToggleRow(
+                    label: "停录后自动重转",
+                    isOn: $store.autoRetranscribe,
+                    description: "实时那条路只当预览：停录后用大模型把整段重跑一遍，"
+                        + "准确率和覆盖率都会更高。一节课可能跑十几分钟，可以关"
+                )
+
                 // 后排模式：坐后排、用小笔记本内置麦时，人声被环境噪声压着，
                 // whisper 会退化成复读机。降噪把人声捞出来再识别
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.md) {

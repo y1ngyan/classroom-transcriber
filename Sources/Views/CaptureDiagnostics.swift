@@ -17,12 +17,30 @@ struct CaptureDiagnostics: View {
     /// 有没有抬起来」——留一个峰值在旁边，说完话再回来看也算数。
     @State private var peak: Float = 0
     @State private var showsFormat = false
+    /// 电平连续低于阈值的秒数（录音中的「有没有收到声音」教练）
+    @State private var lowLevelSeconds: Int = 0
 
     private var engine: TranscriptionEngine { appState.transcription }
     private var stats: TranscriptionEngine.CaptureStats { engine.captureStats }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s6) {
+            // 电平教练：录音中连续 10 秒收不到声音就直接说。
+            // 出处：2026-11-30 那次录音整体 RMS 0.0027（-51 dBFS），
+            // 用户录完才发现整页是「吼、吼、吼」——白录一节课。
+            // 判断放在**录音中**，因为录完再说是没用的
+            if engine.isRunning, lowLevelSeconds >= 10 {
+                HStack(spacing: Theme.Spacing.s6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.error)
+                    Text("麦克风几乎没收到声音（\(String(format: "%.4f", engine.audioLevel))，约 \(Int(20 * log10(max(engine.audioLevel, 1e-6)))) dBFS）"
+                         + "——这段很可能无法识别：请靠近麦克风，或改用「系统声音」")
+                        .textStyle(Theme.Text.meta)
+                        .foregroundStyle(Theme.error)
+                }
+                .padding(.bottom, 2)
+            }
+
             Button {
                 showsFormat.toggle()
             } label: {
@@ -104,6 +122,19 @@ struct CaptureDiagnostics: View {
                 peak = max(peak, new)
             } else if peak > 0 {
                 peak = 0
+            }
+        }
+        .task {
+            // 每秒看一眼电平，只在低到「明显收不到声音」时累计。
+            // 用 task 而不是 TimelineView：后者会把整页重绘拉成 5Hz，
+            // 2026-11-30 就是这么卡死过一次
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                if engine.isRunning, engine.audioLevel < 0.0056 {
+                    if lowLevelSeconds < 999 { lowLevelSeconds += 1 }
+                } else {
+                    lowLevelSeconds = 0
+                }
             }
         }
     }

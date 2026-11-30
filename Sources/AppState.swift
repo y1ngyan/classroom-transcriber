@@ -142,6 +142,14 @@ final class AppState {
                 .init(seconds: "平均解码", transcription.averageRoundSeconds),
                 .init("超步长跳过", transcription.skippedRounds),
             ])
+            // 停录后自动重转：实时只当预览，重转才是交付质量
+            if AppConfig.autoRetranscribe, AppConfig.audioSource == "mic" {
+                DiagnosticLog.info(.transcription, "自动重转", fields: [
+                    .init("sessionId", session.id),
+                ])
+                recordings.retranscribe(sessionID: session.id)
+            }
+
             DiagnosticLog.info(.recording, "录音落盘", fields: [
                 .init("sessionId", session.id),
                 .init("片段", session.parts.count),
